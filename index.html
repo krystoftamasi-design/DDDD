@@ -312,6 +312,10 @@
         outline: 1px solid currentColor
     }
 
+    article.big[data-type="Mobil"] {
+        background: #000;
+    }
+
     article.big {
         position: fixed;
         inset: 0;
@@ -575,6 +579,30 @@
         b.querySelector('path').setAttribute('d', close ? 'M4 11V4h7M20 13v7h-7' : 'M4 11h7V4M20 13h-7v7')
         fit(a)
     }
+    function watchWeb(slide, reset) {
+        let current = false
+        function sync() {
+            const running = current && !document.hidden
+            for (const frame of slide.querySelectorAll('iframe[data-url]')) {
+                if (running && !frame.hasAttribute('src')) frame.src = frame.dataset.url
+                if (!running && frame.hasAttribute('src')) {
+                    // Destroy the browsing context, including any playing audio.
+                    const blank = frame.cloneNode(false)
+                    blank.removeAttribute('src')
+                    frame.replaceWith(blank)
+                }
+            }
+        }
+        new IntersectionObserver(entries => {
+            current = entries.at(-1).intersectionRatio >= 0.55
+            if (!current) {
+                if (active && slide.contains(active)) toggle(active)
+                reset?.()
+            }
+            sync()
+        }, { root: main, threshold: 0.55 }).observe(slide)
+        document.addEventListener('visibilitychange', sync)
+    }
     slides.forEach((s, i) => {
         if (s.matches('.cover')) { s.onclick = () => go(i + 1); return }
         if (s.id === 'historie') {
@@ -629,7 +657,7 @@
             return
         }
             if (s.id === 'strom') {
-                const frame = s.querySelector('iframe'), button = s.querySelector('button')
+                const button = s.querySelector('button')
                 function resizeTree(small) {
                     s.classList.toggle('small', small)
                     button.title = small ? 'Zvětšit náhled' : 'Zmenšit náhled'
@@ -641,10 +669,7 @@
                     main.focus({ preventScroll: true })
                 }
                 s.onclick = e => { if (e.target === s) go(i + 1) }
-                new IntersectionObserver(([entry]) => {
-                    if (entry.intersectionRatio > 0.01 && !frame.hasAttribute('src')) frame.src = frame.dataset.url
-                    if (entry.intersectionRatio <= 0.01) { frame.removeAttribute('src'); resizeTree(false) }
-                }, { threshold: 0.01 }).observe(s)
+                watchWeb(s, () => resizeTree(false))
                 return
             }
             const j = i === 2 ? 0 : 1, name = s.getAttribute('aria-label')
@@ -662,7 +687,7 @@
             for (const type of ['Mobil', 'Počítač']) {
                 const a = document.createElement('article')
                 a.dataset.type = type
-                a.innerHTML = '<div class="device"><iframe title="' + name + ' · ' + type + '" src="' + url + '"></iframe><button title="Zvětšit náhled" aria-label="Zvětšit náhled · ' + type + '"><svg viewBox="0 0 24 24"><path d="M4 11V4h7M20 13v7h-7"/></svg></button></div>'
+                a.innerHTML = '<div class="device"><iframe title="' + name + ' · ' + type + '" data-url="' + url + '"></iframe><button title="Zvětšit náhled" aria-label="Zvětšit náhled · ' + type + '"><svg viewBox="0 0 24 24"><path d="M4 11V4h7M20 13v7h-7"/></svg></button></div>'
                 s.append(a); fit(a)
                 new ResizeObserver(() => fit(a)).observe(a)
                 const control = a.querySelector('button')
@@ -674,6 +699,7 @@
                     }
                 }
             }
+            watchWeb(s)
             s.onclick = e => { if (!active && !e.target.closest('.device')) go(i + 1) }
         })
     for (const slide of slides.slice(1)) {
